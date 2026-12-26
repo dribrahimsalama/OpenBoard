@@ -29,6 +29,7 @@
 #include "frameworks/UBBackgroundLoader.h"
 #include "gui/UBThumbnail.h"
 #include "gui/UBThumbnailArranger.h"
+#include "gui/UBBoardThumbnailsView.h"
 #include "gui/UBThumbnailsView.h"
 
 UBThumbnailScene::UBThumbnailScene(UBDocument* document)
@@ -69,7 +70,9 @@ void UBThumbnailScene::arrangeThumbnails(int fromIndex, int toIndex)
     const int nbColumns = thumbnailArranger->columnCount();
     const int nbRows = ((mThumbnailItems.size() - 1) / nbColumns) + 1;
 
-    const auto thumbnailHeight = UBThumbnail::heightForWidth(thumbnailWidth);
+    // Taller cards make portrait lesson pages readable in the board sidebar.
+    const auto thumbnailHeight = dynamic_cast<UBBoardThumbnailsView*>(thumbnailArranger->thumbnailView())
+            ? thumbnailWidth*1.32+UBThumbnail::heightForWidth(0) : UBThumbnail::heightForWidth(thumbnailWidth);
     const QSizeF thumbnailSize{thumbnailWidth, thumbnailHeight};
     auto columnIndex = fromIndex % nbColumns;
     auto rowIndex = fromIndex / nbColumns;

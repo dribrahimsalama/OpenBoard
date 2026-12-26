@@ -4,7 +4,9 @@ This community build starts from OpenBoard v1.7.7. It uses a separate document l
 
 ## Teaching
 
-Choose **Open File** on the board toolbar. Select a PDF, a Word document (.doc or .docx), a PowerPoint presentation (.ppt or .pptx), or an Excel workbook (.xls or .xlsx). The first page opens at **Fit Width**. Use Previous and Next to change pages, and the hand tool to move vertically. Click Fit Width again for the whole page.
+Choose **Open File** on the board toolbar. Select a PDF, a Word document (.doc or .docx), a PowerPoint presentation (.ppt or .pptx), or an Excel workbook (.xls or .xlsx). The first page opens at **Fit Width**. In **Fit Width**, scroll through one continuous column with the wheel, trackpad, or Hand tool. Up and Down move a short distance. Page Up and Page Down move most of a screen. Space advances. The active page follows the middle of the window. Click a different visible page to work on it or click a preview on the left to jump to a page. Drag the edge of the sidebar to resize it or click its tab to hide or show it.
+
+**Extend** adds half the original page height below the active page. Click it again for more space. The added area and your ink are saved in the Teacher library. Turn Fit Width off for standard single-page navigation or manual zoom. A stroke belongs to the page where it starts. Lift the pen before writing on a different page. OpenBoard clears the current undo history when the active page changes.
 
 PDFs go directly into the OpenBoard library. Office import requires LibreOffice in /Applications. For each import the app creates a temporary directory containing a working copy, a fresh LibreOffice profile and a converted PDF. It runs LibreOffice locally without a window. The temporary directory is removed on normal completion, cancellation and handled errors. A forced quit or power failure may leave a temporary directory. The lesson retains its own PDF so annotations and pages work without the original file.
 

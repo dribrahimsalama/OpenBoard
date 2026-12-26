@@ -111,6 +111,7 @@ private:
 
         virtual int columnCount() const override;
         virtual double thumbnailWidth() const override;
+        QMarginsF margins() const override { return {10,12,10,12}; }
     };
 };
 

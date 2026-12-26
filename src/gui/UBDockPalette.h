@@ -153,6 +153,7 @@ public slots:
     virtual void onDocumentSet(std::shared_ptr<UBDocumentProxy> documentProxy);
 
 signals:
+    void boardSidebarWidth(int width);
     void mouseEntered();
     void pageSelectionChangedRequired();
 

@@ -496,35 +496,34 @@ void UBBoardController::setupToolbar()
     fit->setShortcut(QKeySequence("Ctrl+Shift+W"));
     bar->insertAction(before,fit);
     bar->insertSeparator(before);
+    mControlView->widthAction=fit;
+    fit->setChecked(true);
+    fit->setToolTip(tr("Scroll continuously at page width. Turn off for a single page."));
     auto applyWidth = [this,fit]{
-        if(!fit->isChecked()||!mActiveScene||!mControlView||mControlView->viewport()->width()<100)return;
-        auto *bg=mActiveScene->backgroundObject();
-        QRectF rect=bg?bg->sceneBoundingRect():QRectF();
-        if(rect.width()<1||rect.height()<1){
-            QSizeF s=mActiveScene->nominalSize();
-            rect=QRectF(-s.width()/2,-s.height()/2,s.width(),s.height());
-        }
-        if(rect.width()<1||mSystemScaleFactor<=0)return;
-        const auto area=mControlView->viewport()->rect().marginsRemoved(mControlView->teacherMargins());
-        if(area.width()<100||area.height()<100)return;
-        const double scale=qMin(double(UB_MAX_ZOOM)*mSystemScaleFactor,(area.width()-16.0)/rect.width());
-        const double y=qMin(rect.center().y(),rect.top()+(area.height()-16.0)/(2*scale));
-        mControlView->setTransform(QTransform::fromScale(scale,scale));
-        mControlView->centerOn(0,0);
-        centerOn(QPointF(rect.center().x(),y));
-        mActiveScene->setBackgroundZoomFactor(scale);
-        setProperty("teacherFitting",true);
-        emit zoomChanged(scale/mSystemScaleFactor);
-        setProperty("teacherFitting",false);
-        emit controlViewportChanged();
+        if(!fit->isChecked() || !mActiveScene || mControlView->switchingPage ||
+           mSystemScaleFactor<=0 || mControlView->viewport()->width()<100)return;
+        mControlView->positionPage(mControlView->teacherMargins().top()+8.);
         persistViewPositionOnCurrentScene();
-        UBApplication::applicationController->adjustDisplayView();
     };
     connect(fit,&QAction::triggered,this,[=](bool on){if(on)applyWidth();else zoomRestore();});
-    connect(this,&UBBoardController::activeSceneChanged,this,[=]{QTimer::singleShot(0,this,applyWidth);});
+    connect(fit,&QAction::toggled,this,[this](bool on){
+        if(!on){mControlView->neighbors.clear();mControlView->viewport()->update();}
+    });
+    connect(this,&UBBoardController::activeSceneChanged,this,[=]{
+        if(!mControlView->switchingPage)QTimer::singleShot(0,this,applyWidth);
+    });
     connect(mControlView,&UBBoardView::resized,this,[=]{QTimer::singleShot(0,this,applyWidth);});
     connect(this,&UBBoardController::zoomChanged,this,[=](qreal){
-        if(!property("teacherFitting").toBool())fit->setChecked(false);
+        if(!property("teacherFitting").toBool() && !mControlView->switchingPage)fit->setChecked(false);
+    });
+
+    auto *side=mPaletteManager->leftPalette();
+    connect(side,&UBDockPalette::boardSidebarWidth,this,[this](int width){
+        mControlLayout->setContentsMargins(width,0,0,0);
+    });
+    QTimer::singleShot(450,this,[this,side]{
+        if(side->width()<150)side->resize(182,side->height());
+        mControlLayout->setContentsMargins(side->width(),0,0,0);
     });
 
     auto *openLesson = new QAction(mMainWindow->style()->standardIcon(QStyle::SP_DirOpenIcon),
@@ -532,6 +531,25 @@ void UBBoardController::setupToolbar()
     openLesson->setObjectName("teacherOpenFile");
     openLesson->setToolTip(tr("Open PDF, Word, PowerPoint or Excel and fit the page width"));
     bar->insertAction(before,openLesson);
+    QPixmap extensionIcon(64,64);
+    extensionIcon.fill(Qt::transparent);
+    {
+        QPainter p(&extensionIcon);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor("#1767a5"),4,Qt::SolidLine,Qt::RoundCap));
+        p.setBrush(Qt::white);
+        p.drawRoundedRect(QRectF(12,4,40,55),5,5);
+        p.drawLine(21,15,43,15);
+        p.drawLine(21,24,38,24);
+        p.setPen(QPen(QColor("#008461"),5,Qt::SolidLine,Qt::RoundCap));
+        p.drawLine(23,43,41,43);
+        p.drawLine(32,34,32,52);
+    }
+    auto *extend=new QAction(QIcon(extensionIcon),tr("Extend"),this);
+    extend->setObjectName("teacherExtend");
+    extend->setToolTip(tr("Add half a page of writing space below this page"));
+    bar->insertAction(before,extend);
+    connect(extend,&QAction::triggered,mControlView,&UBBoardView::extendPaper);
     auto importLesson = [this,fit,applyWidth](const QString &source){
         if(source.isEmpty()) return;
         QFileInfo input(source);

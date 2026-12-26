@@ -202,8 +202,187 @@ std::shared_ptr<UBGraphicsScene> UBBoardView::scene ()
 }
 
 
+// Page positions in the strip use viewport pixels. Each scene retains its own
+// coordinates and its own saved annotations, including on mixed-size slides.
+static constexpr qreal pageGap = 18.;
+bool UBBoardView::flowing() const
+{
+    return widthAction && widthAction->isChecked() && QGraphicsView::scene() && !switchingPage;
+}
+
+QRectF UBBoardView::paper(UBGraphicsScene *page)
+{
+    if(!page)return {};
+    const auto size=page->nominalSize();
+    QRectF r(-size.width()/2.,-size.height()/2.,size.width(),size.height());
+    if(auto *bg=page->backgroundObject()){
+        auto b=bg->sceneBoundingRect();
+        if(b.width()>1 && b.height()>1)r=b;
+    }
+    r.setBottom(r.bottom()+page->property("teacherExtra").toDouble());
+    return r;
+}
+
+void UBBoardView::layoutPages()
+{
+    neighbors.clear();
+    viewport()->update();
+    if(!flowing())return;
+    auto doc=mController->selectedDocument();
+    if(!doc)return;
+    auto active=viewportTransform().mapRect(paper(scene().get()));
+    for(int dir : {-1,1}){
+        qreal edge=dir==1?active.bottom()+pageGap:active.top()-pageGap;
+        for(int i=mController->activeSceneIndex()+dir;i>=0 && i<doc->pageCount();i+=dir){
+            if((dir==1?edge>=viewport()->height():edge<=0) || neighbors.size()>=8)break;
+            auto page=UBPersistenceManager::persistenceManager()->loadDocumentScene(doc,i,false);
+            auto source=paper(page.get());
+            if(!source.isValid())break;
+            qreal h=source.height()*active.width()/source.width();
+            QRectF target(active.left(),dir==1?edge:edge-h,active.width(),h);
+            neighbors.append({i,target,source,page});
+            edge=dir==1?target.bottom()+pageGap:target.top()-pageGap;
+        }
+    }
+}
+
+void UBBoardView::paintPages(QPainter *p)
+{
+    if(!flowing())return;
+    const auto active=viewportTransform().mapRect(paper(scene().get()));
+    p->save();
+    p->resetTransform();
+    QPainterPath surround;
+    surround.addRect(QRectF(viewport()->rect()));
+    surround.addRect(active);
+    p->setClipPath(surround,Qt::IntersectClip);
+    p->fillRect(viewport()->rect(),QColor("#dce2ea"));
+    for(const auto &n:std::as_const(neighbors)){
+        if(!n.page || n.page==scene())continue;
+        auto visible=n.bounds.intersected(QRectF(viewport()->rect()));
+        if(!visible.isValid())continue;
+        qreal ratio=n.source.width()/n.bounds.width();
+        QRectF src(n.source.topLeft()+(visible.topLeft()-n.bounds.topLeft())*ratio,visible.size()*ratio);
+        p->save();
+        p->setClipRect(visible,Qt::IntersectClip);
+        p->fillRect(visible,n.page->isDarkBackground()?Qt::black:Qt::white);
+        n.page->render(p,visible,src,Qt::IgnoreAspectRatio);
+        p->restore();
+    }
+    p->restore();
+}
+
+void UBBoardView::positionPage(qreal top)
+{
+    auto r=paper(scene().get());
+    if(!r.isValid())return;
+    auto a=viewport()->rect().marginsRemoved(mMargins);
+    const qreal scale=(a.width()-16.)/r.width();
+    if(scale<=0)return;
+    const bool scaling=!qFuzzyCompare(transform().m11(),scale);
+    if(scaling || !property("flowScene").isValid() ||
+       property("flowScene").toInt()!=mController->activeSceneIndex()){
+        setTransform(QTransform::fromScale(scale,scale));
+        centerOn(0,0);
+        setProperty("flowScene",mController->activeSceneIndex());
+    }
+    mController->centerOn(QPointF(r.center().x(),r.top()+(viewport()->height()/2.-top)/scale));
+    scene()->setBackgroundZoomFactor(scale);
+    if(scaling){
+        mController->setProperty("teacherFitting",true);
+        emit mController->zoomChanged(scale/mController->systemScaleFactor());
+        mController->setProperty("teacherFitting",false);
+    }
+    emit mController->controlViewportChanged();
+    layoutPages();
+}
+
+void UBBoardView::scrollPages(qreal pixels)
+{
+    if(!flowing())return;
+    auto doc=mController->selectedDocument();
+    if(!doc)return;
+    const auto area=viewport()->rect().marginsRemoved(mMargins);
+    auto current=viewportTransform().mapRect(paper(scene().get()));
+    qreal top=current.top()-pixels;
+    qreal height=current.height();
+    const int initial=mController->activeSceneIndex();
+    int index=initial;
+    // Switch the editable scene when the seam crosses the viewport center.
+    const qreal anchor=area.center().y();
+    while(top+height+pageGap/2<anchor && index+1<doc->pageCount()){
+        auto next=UBPersistenceManager::persistenceManager()->loadDocumentScene(doc,index+1,false);
+        auto r=paper(next.get());
+        if(!r.isValid())break;
+        top+=height+pageGap;
+        height=r.height()*current.width()/r.width();
+        ++index;
+    }
+    while(top-pageGap/2>anchor && index>0){
+        auto prev=UBPersistenceManager::persistenceManager()->loadDocumentScene(doc,index-1,false);
+        auto r=paper(prev.get());
+        if(!r.isValid())break;
+        height=r.height()*current.width()/r.width();
+        top-=height+pageGap;
+        --index;
+    }
+    if(index==doc->pageCount()-1)top=qMax(top,qMin(area.top()+8.,area.bottom()-height-8.));
+    if(!index)top=qMin(top,area.top()+8.);
+    if(index!=initial){
+        QScopedValueRollback<bool> guard(switchingPage,true);
+        mController->setActiveDocumentScene(index);
+    }
+    positionPage(top);
+}
+
+void UBBoardView::activateAt(QPointF point)
+{
+    if(!flowing())return;
+    for(const auto &n:std::as_const(neighbors)){
+        if(!n.bounds.contains(point))continue;
+        const auto top=n.bounds.top();
+        const int index=n.index;
+        {
+            QScopedValueRollback<bool> guard(switchingPage,true);
+            mController->setActiveDocumentScene(index);
+        }
+        positionPage(top);
+        return;
+    }
+}
+
+void UBBoardView::extendPaper()
+{
+    if(!scene() || !widthAction)return;
+    if(!widthAction->isChecked())widthAction->trigger();
+    auto page=scene();
+    const qreal extra=page->property("teacherExtra").toDouble();
+    auto r=paper(page.get());
+    const qreal step=(r.height()-extra)*0.5;
+    if(step<=0)return;
+    page->setProperty("teacherExtra",extra+step);
+    page->setModified(true);
+    page->update();
+    const auto area=viewport()->rect().marginsRemoved(mMargins);
+    const auto h=viewportTransform().mapRect(paper(page.get())).height();
+    // Leave the last lines above the new writing area for context.
+    const qreal seam=area.top()+area.height()*0.27-r.height()*transform().m11();
+    positionPage(qMin(area.top()+8.,qMax(seam,area.bottom()-h-8.)));
+    mController->persistViewPositionOnCurrentScene();
+    UBApplication::showMessage(tr("Added half a page below"));
+}
+
 void UBBoardView::keyPressEvent (QKeyEvent *event)
 {
+    if(flowing() && !(event->modifiers() & ~Qt::KeypadModifier) && !scene()->focusItem()){
+        const int key=event->key();
+        if(key==Qt::Key_Up || key==Qt::Key_Down || key==Qt::Key_PageUp || key==Qt::Key_PageDown || key==Qt::Key_Space){
+            const int dir=(key==Qt::Key_Up || key==Qt::Key_PageUp)?-1:1;
+            scrollPages(dir*((key==Qt::Key_Up || key==Qt::Key_Down)?65.:viewport()->height()*0.85));
+            event->accept();
+            return;
+        }
+    }
     // send to the scene anyway
     QApplication::sendEvent (scene().get(), event);
 
@@ -307,6 +486,13 @@ void UBBoardView::keyPressEvent (QKeyEvent *event)
 
 bool UBBoardView::event (QEvent * e)
 {
+    if(e->type()==QEvent::ShortcutOverride && flowing()){
+        auto *key=static_cast<QKeyEvent*>(e);
+        if(key->key()==Qt::Key_PageDown || key->key()==Qt::Key_PageUp){
+            key->accept();
+            return true;
+        }
+    }
     if (e->type () == QEvent::Gesture)
     {
         QGestureEvent *gestureEvent = dynamic_cast<QGestureEvent *> (e);
@@ -335,6 +521,7 @@ bool UBBoardView::event (QEvent * e)
 
 void UBBoardView::tabletEvent (QTabletEvent * event)
 {
+    if(event->type()==QEvent::TabletPress)activateAt(event->position());
     if (!mUseHighResTabletEvent) {
         event->setAccepted (false);
         return;
@@ -1098,6 +1285,7 @@ void UBBoardView::longPressEvent()
 
 void UBBoardView::mousePressEvent (QMouseEvent *event)
 {
+    activateAt(event->position());
     if (!bIsControl && !bIsDesktop) {
         event->ignore();
         return;
@@ -1280,7 +1468,8 @@ void UBBoardView::mouseMoveEvent (QMouseEvent *event)
 #endif
         qreal dx = eventPosition.x () - mPreviousPoint.x ();
         qreal dy = eventPosition.y () - mPreviousPoint.y ();
-        mController->handScroll (dx, dy);
+        if(flowing())scrollPages(-dy);
+        else mController->handScroll (dx, dy);
         mPreviousPoint = eventPosition;
         event->accept ();
     } break;
@@ -1738,6 +1927,13 @@ void UBBoardView::wheelEvent (QWheelEvent *wheelEvent)
         }
     }
 
+    if(flowing() && wheelEvent->modifiers()==Qt::NoModifier){
+        const auto dy=wheelEvent->pixelDelta().y();
+        const qreal pixels=dy?dy:wheelEvent->angleDelta().y()*0.8;
+        if(pixels && !mMouseButtonIsPressed && !mTabletStylusIsPressed)scrollPages(-pixels);
+        wheelEvent->accept();
+        return;
+    }
     // event not handled, send it to QAbstractScrollArea to scroll with wheel event
     QAbstractScrollArea::wheelEvent(wheelEvent);
 
@@ -1892,6 +2088,7 @@ void UBBoardView::drawBackground (QPainter *painter, const QRectF &rect)
             QRectF pageRect (pageNominalSize.width () / -2, pageNominalSize.height () / -2
                              , pageNominalSize.width (), pageNominalSize.height ());
 
+            pageRect.setBottom(pageRect.bottom()+scene()->property("teacherExtra").toDouble());
             pageRect.adjust (-penWidth / 2, -penWidth / 2, penWidth / 2, penWidth / 2);
 
             QColor docSizeColor;
@@ -1912,6 +2109,7 @@ void UBBoardView::drawBackground (QPainter *painter, const QRectF &rect)
 void UBBoardView::drawForeground(QPainter* painter, const QRectF& rect)
 {
     QGraphicsView::drawForeground(painter, rect);
+    paintPages(painter);
     QTransform transform{viewportTransform()};
     QRect viewportRect(0, 0, viewport()->width(), viewport()->height());
     QRectF visible{mapToScene(viewportRect).boundingRect()};

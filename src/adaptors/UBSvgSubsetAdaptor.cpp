@@ -537,6 +537,8 @@ void UBSvgSubsetAdaptor::UBSvgSubsetReader::processElement()
 
             mScene->setBackground(darkBackground, bg);
 
+            const double extra = mXmlReader.attributes().value(mNamespaceUri,"teacher-extra").toDouble();
+            if(extra>0 && extra<1e7)mScene->setProperty("teacherExtra",extra);
             auto pageNominalSize = mXmlReader.attributes().value(mNamespaceUri, "nominal-size");
             if (!pageNominalSize.isNull())
             {
@@ -1211,6 +1213,8 @@ void UBSvgSubsetAdaptor::UBSvgSubsetWriter::writeSvgElement(std::shared_ptr<UBDo
     normalized.setHeight(normalized.height() + (margin * 2));
     mXmlWriter.writeAttribute("viewBox", QString("%1 %2 %3 %4").arg(normalized.x()).arg(normalized.y()).arg(normalized.width()).arg(normalized.height()));
 
+    const double extra=mScene->property("teacherExtra").toDouble();
+    if(extra>0)mXmlWriter.writeAttribute(UBSettings::uniboardDocumentNamespaceUri,"teacher-extra",QString::number(extra,'g',14));
     QSize pageNominalSize = mScene->nominalSize();
     if (pageNominalSize.isValid())
     {

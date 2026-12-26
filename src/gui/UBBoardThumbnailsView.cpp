@@ -194,6 +194,7 @@ void UBBoardThumbnailsView::mousePressEvent(QMouseEvent *event)
         UBApplication::boardController->persistViewPositionOnCurrentScene();
         UBApplication::boardController->persistCurrentScene();
         UBApplication::boardController->setActiveDocumentScene(item->sceneIndex());
+        UBApplication::boardController->controlView()->setFocus();
     }
     else if (item)
     {
@@ -328,7 +329,7 @@ void UBBoardThumbnailsView::dragMoveEvent(QDragMoveEvent *event)
         if (movingUp == dropAbove)
         {
             const auto halfSpacingHeight = thumbnailArranger()->spacing().height() / 2;
-            const auto offset = dropAbove ? -halfSpacingHeight : UBThumbnail::heightForWidth(thumbnailArranger()->thumbnailWidth()) + halfSpacingHeight;
+            const auto offset = dropAbove ? -halfSpacingHeight : item->rect().height() + halfSpacingHeight;
             const auto y = item->pos().y() + offset - 1;
 
             if (!mDropIndicatorVisible || !qFuzzyCompare(mDropIndicatorRect.y(), y))

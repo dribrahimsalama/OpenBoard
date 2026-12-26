@@ -100,6 +100,7 @@ void UBLeftPalette::resizeEvent(QResizeEvent *event)
         UBSettings::settings()->leftLibPaletteDesktopModeIsCollapsed->set(newWidth == 0);
     }
     UBDockPalette::resizeEvent(event);
+    if(mCurrentMode == eUBDockPaletteWidget_BOARD) emit boardSidebarWidth(width());
 }
 
 

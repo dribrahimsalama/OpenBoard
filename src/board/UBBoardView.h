@@ -66,6 +66,24 @@ public:
     void setMultiselection(bool enable);
     bool isMultipleSelectionEnabled() { return mMultipleSelectionIsEnabled; }
 
+    // Continuous Fit Width view. Only the active scene receives ink.
+    struct Neighbor {
+        int index;
+        QRectF bounds;
+        QRectF source;
+        std::shared_ptr<UBGraphicsScene> page;
+    };
+    QVector<Neighbor> neighbors;
+    QAction *widthAction = nullptr;
+    bool switchingPage = false;
+    bool flowing() const;
+    static QRectF paper(UBGraphicsScene *page);
+    void layoutPages();
+    void scrollPages(qreal pixels);
+    void positionPage(qreal top);
+    void activateAt(QPointF point);
+    void extendPaper();
+    void paintPages(QPainter *painter);
     void setBoxing(const QMargins& margins);
     QMargins teacherMargins() const {return mMargins;}
     void updateSnapIndicator(Qt::Corner corner, QPointF snapPoint, double angle = 0);

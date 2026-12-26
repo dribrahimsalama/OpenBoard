@@ -1471,6 +1471,7 @@ std::shared_ptr<UBGraphicsScene> UBGraphicsScene::sceneDeepCopy() const
     copy->setBackground(this->isDarkBackground(), mPageBackground);
     copy->setBackgroundGridSize(mBackgroundGridSize);
     copy->setSceneRect(this->sceneRect());
+    copy->setProperty("teacherExtra",property("teacherExtra"));
 
     if (this->mNominalSize.isValid())
         copy->setNominalSize(this->mNominalSize);
@@ -2214,6 +2215,7 @@ QRectF UBGraphicsScene::normalizedSceneRect(qreal ratio)
 
     QRectF normalizedRect(nominalSize().width() / -2., nominalSize().height() / -2.,
         nominalSize().width(), nominalSize().height());
+    normalizedRect.setBottom(normalizedRect.bottom()+property("teacherExtra").toDouble());
 
     foreach(QGraphicsItem* gi, items())
     {
