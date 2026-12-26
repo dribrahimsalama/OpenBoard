@@ -2,6 +2,12 @@
 
 This community build starts from OpenBoard v1.7.7. It uses a separate document library under Application Support and leaves the original Mac PDF workflow alone. It is an experimental local build for Apple Silicon. Automatic updates are disabled. See LICENSE for the upstream license.
 
+## Chemistry reference
+
+Choose the flask **Chemistry** or press Command Shift D. Select UK A level or GCSE and the exam board, then choose the topic. Every specification starts with its periodic table. Use + and − to zoom, drag to pan and Fit to reset. Close or Escape returns to your lesson. Open on board imports that sheet as a separate document for handwriting. Original PDF opens the publisher's website and needs internet access.
+
+These are teaching references from specific editions. Check the publisher's current instructions for the examination series. International GCSE and International A Level use separate specifications.
+
 ## Teaching
 
 Choose **Open File** on the board toolbar. Select a PDF, a Word document (.doc or .docx), a PowerPoint presentation (.ppt or .pptx), or an Excel workbook (.xls or .xlsx). The first page opens at **Fit Width**. In **Fit Width**, scroll through one continuous column with the wheel, trackpad, or Hand tool. Up and Down move a short distance. Page Up and Page Down move most of a screen. Space advances. The active page follows the middle of the window. Click a different visible page to work on it or click a preview on the left to jump to a page. Drag the edge of the sidebar to resize it or click its tab to hide or show it.
@@ -26,4 +32,5 @@ Use a fresh directory on macOS with Xcode command-line tools, Python 3, Homebrew
 * Extract Debian Qt 6.8.2 qt6-webengine-dev and qt6-declarative-dev amd64 headers under usr/include/x86_64-linux-gnu/qt6. Only headers are used. The runtime uses the existing Mac frameworks. Check ABI compatibility before changing dependencies.
 * Extract QuaZip 1.4 into quazip-1.4 and Poppler 23.06.0 into poppler-23.06.0. Overlay the headers from generated/ on the corresponding paths, including CMS support.
 * Extract FFmpeg 4.4.5 into ffmpeg-4.4.5 and run ./configure --disable-everything --disable-asm --disable-autodetect --disable-programs --disable-doc there. Create ffinclude and link libavcodec, libavformat, libavutil, libswresample and libswscale inside it to the respective FFmpeg directories.
+* For the offline chemistry viewer, use the source URLs listed in `src/teacher-mac/chem/urls` to obtain the PDFs for local use. Save as CODE.pdf in a fresh input directory, for example 7405.pdf. Install PyMuPDF and run `python3 src/teacher-mac/chem/prepare.py INPUT chem/Sheets`. Check the extracted pages against the current editions. The source archive excludes the board PDFs.
 * Run sh make.sh then sh package.sh from here on APFS. This builds the local ad hoc signed OpenBoard Teacher.app alongside src. The bundle is not notarized. Check codesign --verify --strict before use.

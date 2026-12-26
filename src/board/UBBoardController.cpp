@@ -30,6 +30,7 @@
 #include "UBBoardController.h"
 
 #include <QtWidgets>
+#include "ChemistryPanel.h"
 #include <QProcess>
 #include <QTemporaryDir>
 
@@ -646,6 +647,30 @@ void UBBoardController::setupToolbar()
         importLesson(file);
         openLesson->setEnabled(true);
     });
+
+    QPixmap flask(64,64);
+    flask.fill(Qt::transparent);
+    {
+        QPainter p(&flask);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor("#124362"),4,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        p.setBrush(Qt::white);
+        p.drawPolygon(QPolygon{{24,6},{40,6},{40,23},{56,53},{53,58},{11,58},{8,53},{24,23}});
+        p.drawLine(20,6,44,6);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#009687"));
+        p.drawPolygon(QPolygon{{21,37},{43,37},{52,54},{12,54}});
+        p.setBrush(Qt::white);
+        p.drawEllipse(QPoint(27,46),3,3);
+        p.drawEllipse(QPoint(38,42),2,2);
+    }
+    auto *chemistry=new QAction(QIcon(flask),tr("Chemistry"),this);
+    chemistry->setObjectName("teacherChemistry");
+    chemistry->setToolTip(tr("A level and GCSE data sheets and periodic tables"));
+    chemistry->setShortcut(QKeySequence("Ctrl+Shift+D"));
+    bar->insertAction(before,chemistry);
+    auto *reference=new ChemistryPanel(mControlContainer,importLesson);
+    connect(chemistry,&QAction::triggered,reference,&ChemistryPanel::toggle);
 
     connectToolbar();
     initToolbarTexts();
