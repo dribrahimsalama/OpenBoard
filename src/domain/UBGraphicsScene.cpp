@@ -398,6 +398,20 @@ void UBGraphicsScene::selectionChangedProcessing()
     }
 }
 
+void UBGraphicsScene::drawForeground(QPainter *p, const QRectF &r)
+{
+    QGraphicsScene::drawForeground(p,r);
+    if(teacherTrails.isEmpty())return;
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    p->setBrush(Qt::NoBrush);
+    for(const auto &s:teacherTrails) {
+        p->setPen(s.pen);
+        p->drawPath(s.path);
+    }
+    p->restore();
+}
+
 bool UBGraphicsScene::inputDevicePress(const QPointF& scenePos, const qreal& pressure, Qt::KeyboardModifiers modifiers)
 {
     bool accepted = false;
@@ -411,6 +425,22 @@ bool UBGraphicsScene::inputDevicePress(const QPointF& scenePos, const qreal& pre
 
         UBStylusTool::Enum currentTool = (UBStylusTool::Enum)UBDrawingController::drawingController()->stylusTool();
 
+        teacherMode = currentTool==UBStylusTool::Pen && !UBDrawingController::drawingController()->activeRuler() ?
+                qApp->property("teacherPen").toString() : QString();
+        teacherPoint = scenePos;
+        teacherWidth = teacherMode=="nib" ? 0.62 : 1.;
+        teacherMagic = teacherMode=="magic";
+        if(teacherMagic){
+            hidePenCircle();
+            auto *bc=UBApplication::boardController;
+            QColor color=isDarkBackground()?bc->penColorOnDarkBackground():bc->penColorOnLightBackground();
+            qreal w=qMax(3.,double(UBDrawingController::drawingController()->currentToolWidth()))/(bc->systemScaleFactor()*bc->currentZoom());
+            TeacherTrail trail{QPainterPath(scenePos),QPen(color,w,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin),++teacherNextId};
+            trail.path.lineTo(scenePos+QPointF(0.01,0));
+            teacherTrails.append(trail);
+            update();
+            return true;
+        }
         if (UBDrawingController::drawingController()->isDrawingTool()) {
             // -----------------------------------------------------------------
             // We fall here if we are using the Pen, the Marker or the Line tool
@@ -439,6 +469,8 @@ bool UBGraphicsScene::inputDevicePress(const QPointF& scenePos, const qreal& pre
             if (currentTool != UBStylusTool::Line){
                 // Handle the pressure
                 width = UBDrawingController::drawingController()->currentToolWidth() * pressure;
+                if(teacherMode=="smooth"||teacherMode=="brush"||teacherMode=="nib")
+                    width=UBDrawingController::drawingController()->currentToolWidth()*teacherWidth;
             }
             else{
                 // Ignore pressure for the line tool
@@ -504,6 +536,14 @@ bool UBGraphicsScene::inputDeviceMove(const QPointF& scenePos, const qreal& pres
     UBDrawingController *dc = UBDrawingController::drawingController();
     UBStylusTool::Enum currentTool = (UBStylusTool::Enum)dc->stylusTool();
 
+    if(teacherMagic && !teacherTrails.isEmpty()){
+        auto &trail=teacherTrails.last();
+        auto previous=trail.path.currentPosition();
+        trail.path.lineTo(scenePos);
+        const auto pad=trail.pen.widthF()+2;
+        update(QRectF(previous,scenePos).normalized().adjusted(-pad,-pad,pad,pad));
+        return true;
+    }
     QPointF position = QPointF(scenePos);
     mCurrentPoint = position;
 
@@ -540,6 +580,22 @@ bool UBGraphicsScene::inputDeviceMove(const QPointF& scenePos, const qreal& pres
             if (currentTool != UBStylusTool::Line){
                 // Handle the pressure
                 width = dc->currentToolWidth() * qMax(pressure, 0.2);
+                if(currentTool==UBStylusTool::Pen && !dc->activeRuler() &&
+                   (teacherMode=="nib"||teacherMode=="smooth"||teacherMode=="brush")){
+                    const auto d=scenePos-teacherPoint;
+                    const qreal length=std::hypot(d.x(),d.y());
+                    auto bc=UBApplication::boardController;
+                    const qreal screenLength=length*bc->systemScaleFactor()*bc->currentZoom();
+                    if(screenLength>0.4){
+                        // Project stroke direction on the normal to a 35 degree nib.
+                        qreal target=1.;
+                        if(teacherMode=="nib")target=0.42+2.1*qAbs(0.574*d.x()+0.819*d.y())/length;
+                        if(teacherMode=="brush")target=(0.42+2.8/(1.+screenLength/8.))*(0.55+0.45*qBound(0.,double(pressure),1.));
+                        teacherWidth=0.45*teacherWidth+0.55*target;
+                        teacherPoint=scenePos;
+                    }
+                    width=dc->currentToolWidth()*teacherWidth;
+                }
             }else{
                 // Ignore pressure for line tool
                 width = dc->currentToolWidth();
@@ -629,11 +685,12 @@ bool UBGraphicsScene::inputDeviceMove(const QPointF& scenePos, const qreal& pres
                 }
 
 
+                if(currentTool==UBStylusTool::Pen && (teacherMode=="smooth"||teacherMode=="brush"||teacherMode=="nib"))interpolate=true;
                 // Don't draw segments smaller than a certain length. This can help with performance
                 // (less polygons to draw) but mostly with making the curve look smooth.
 
                 qreal antiScaleRatio = 1./(UBApplication::boardController->systemScaleFactor() * UBApplication::boardController->currentZoom());
-                qreal MIN_DISTANCE = 10*antiScaleRatio; // arbitrary. Move to settings if relevant.
+                qreal MIN_DISTANCE = (teacherMode=="smooth"?6.0:(teacherMode=="brush"||teacherMode=="nib")?3.5:10.0)*antiScaleRatio; // arbitrary. Move to settings if relevant.
                 qreal distance = QLineF(mPreviousPoint, scenePos).length();
 
                 mDistanceFromLastStrokePoint += distance;
@@ -688,6 +745,16 @@ bool UBGraphicsScene::inputDeviceMove(const QPointF& scenePos, const qreal& pres
 
 bool UBGraphicsScene::inputDeviceRelease(int tool, Qt::KeyboardModifiers modifiers)
 {
+    if(teacherMagic){
+        teacherMagic=false;
+        mInputDeviceIsPressed=false;
+        const quint64 finished=teacherNextId;
+        QTimer::singleShot(4000,this,[this,finished]{
+            teacherTrails.removeIf([finished](const TeacherTrail &s){return s.id==finished;});
+            update();
+        });
+        return true;
+    }
     bool accepted = false;
 
     if (mPointer)
@@ -743,7 +810,7 @@ bool UBGraphicsScene::inputDeviceRelease(int tool, Qt::KeyboardModifiers modifie
             }
 
             // replace the stroke by a simplified version of it
-            if ((currentTool == UBStylusTool::Pen && UBSettings::settings()->boardSimplifyPenStrokes->get().toBool())
+            if ((currentTool == UBStylusTool::Pen && teacherMode!="nib" && teacherMode!="brush" && UBSettings::settings()->boardSimplifyPenStrokes->get().toBool())
                 || (currentTool == UBStylusTool::Marker && UBSettings::settings()->boardSimplifyMarkerStrokes->get().toBool()))
             {
                 simplifyCurrentStroke();

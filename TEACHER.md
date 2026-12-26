@@ -1,0 +1,27 @@
+# OpenBoard Teacher for macOS
+
+This community build starts from OpenBoard v1.7.7. It uses a separate document library under Application Support and leaves the original Mac PDF workflow alone. It is an experimental local build for Apple Silicon. Automatic updates are disabled. See LICENSE for the upstream license.
+
+## Teaching
+
+Choose **Open File** on the board toolbar. Select a PDF, a Word document (.doc or .docx), a PowerPoint presentation (.ppt or .pptx), or an Excel workbook (.xls or .xlsx). The first page opens at **Fit Width**. Use Previous and Next to change pages, and the hand tool to move vertically. Click Fit Width again for the whole page.
+
+PDFs go directly into the OpenBoard library. Office import requires LibreOffice in /Applications. For each import the app creates a temporary directory containing a working copy, a fresh LibreOffice profile and a converted PDF. It runs LibreOffice locally without a window. The temporary directory is removed on normal completion, cancellation and handled errors. A forced quit or power failure may leave a temporary directory. The lesson retains its own PDF so annotations and pages work without the original file.
+
+Pages are static printouts. Presentations lose animations, video and interactive features. Spreadsheet pages follow the workbook's print settings. Set print areas and scaling in Excel if a sheet spans many pages. Fonts and spacing can differ from Microsoft Office. For exact appearance, export to PDF from the source application. Password-protected files require an unlocked copy.
+
+**Pens** offers Standard, Smooth, Calligraphic, Brush, Highlighter and Magic (Command Option 1 through 6), plus line and pointer. Magic ink expires roughly four seconds after release. Command Shift W toggles Fit Width.
+
+## Build
+
+For the custom package, clone this branch into an empty build directory as the subdirectory `src`. Copy the contents of `src/teacher-mac/` into the build directory. Download the Updates.xml file mentioned below as qt.xml. Run the steps from the build directory. Use a separate, unique bundle identifier if distributing a derivative.
+
+
+
+Use a fresh directory on macOS with Xcode command-line tools, Python 3, Homebrew OpenSSL headers and the original arm64 OpenBoard 1.7.7 in /Applications. The project links its packaged runtime libraries. These external SDKs and binaries are excluded.
+
+* Extract Qt 6.9.3 macOS clang_64 into this directory with bin/qmake here. get.py uses qt.xml from https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_693/qt6_693/Updates.xml to fetch the selected modules.
+* Extract Debian Qt 6.8.2 qt6-webengine-dev and qt6-declarative-dev amd64 headers under usr/include/x86_64-linux-gnu/qt6. Only headers are used. The runtime uses the existing Mac frameworks. Check ABI compatibility before changing dependencies.
+* Extract QuaZip 1.4 into quazip-1.4 and Poppler 23.06.0 into poppler-23.06.0. Overlay the headers from generated/ on the corresponding paths, including CMS support.
+* Extract FFmpeg 4.4.5 into ffmpeg-4.4.5 and run ./configure --disable-everything --disable-asm --disable-autodetect --disable-programs --disable-doc there. Create ffinclude and link libavcodec, libavformat, libavutil, libswresample and libswscale inside it to the respective FFmpeg directories.
+* Run sh make.sh then sh package.sh from here on APFS. This builds the local ad hoc signed OpenBoard Teacher.app alongside src. The bundle is not notarized. Check codesign --verify --strict before use.

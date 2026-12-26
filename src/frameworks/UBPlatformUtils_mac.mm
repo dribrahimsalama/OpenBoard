@@ -62,28 +62,7 @@ void UBPlatformUtils::init()
 {
     initializeKeyboardLayouts();
 
-    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-    NSString *currentPath      = [[NSBundle mainBundle] pathForResource:@"Save PDF to OpenBoard" ofType:@"workflow"];
-    NSString *installedPath    = [[[@"~/Library/PDF Services" stringByExpandingTildeInPath] stringByAppendingPathComponent:@"Save PDF to OpenBoard"] stringByAppendingPathExtension:@"workflow"];
-    NSString *currentVersion   = bundleShortVersion([NSBundle bundleWithPath:currentPath]);
-    NSString *installedVersion = bundleShortVersion([NSBundle bundleWithPath:installedPath]);
-
-    if (![installedVersion isEqualToString:currentVersion])
-    {
-        NSFileManager *fileManager = [NSFileManager defaultManager];
-        [fileManager removeFileAtPath:installedPath handler:nil];
-        // removing the old version of the script named Save PDF to Uniboard
-        [fileManager removeFileAtPath:[[[@"~/Library/PDF Services" stringByExpandingTildeInPath] stringByAppendingPathComponent:@"Save PDF to OpenBoard"] stringByAppendingPathExtension:@"workflow"] handler:nil];
-        [fileManager createDirectoryAtPath:[installedPath stringByDeletingLastPathComponent] attributes:nil];
-        BOOL copyOK = [fileManager copyPath:currentPath toPath:installedPath handler:nil];
-        if (!copyOK)
-        {
-            qWarning("Could not install the 'Save PDF to OpenBoard workflow");
-        }
-    }
-
-    [pool drain];
+    // Preserve the separate OpenBoard PDF service.
 }
 
 

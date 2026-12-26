@@ -418,6 +418,14 @@ signals:
 
         QGraphicsItem* rootItem(QGraphicsItem* item) const;
 
+        void drawForeground(QPainter *, const QRectF &) override;
+        struct TeacherTrail { QPainterPath path; QPen pen; quint64 id; };
+        QList<TeacherTrail> teacherTrails;
+        quint64 teacherNextId=0;
+        bool teacherMagic=false;
+        QString teacherMode;
+        QPointF teacherPoint;
+        qreal teacherWidth=1;
         virtual void drawBackground(QPainter *painter, const QRectF &rect);
 
 

@@ -30,6 +30,8 @@
 #include "UBBoardController.h"
 
 #include <QtWidgets>
+#include <QProcess>
+#include <QTemporaryDir>
 
 #include "adaptors/UBMetadataDcSubsetAdaptor.h"
 #include "adaptors/UBSvgSubsetAdaptor.h"
@@ -430,6 +432,202 @@ void UBBoardController::setupToolbar()
 
     mMainWindow->webToolBar->hide();
     mMainWindow->documentToolBar->hide();
+
+    // Keep tools inside the board toolbar so that they follow its screen.
+    auto *bar = mMainWindow->boardToolBar;
+    auto *before = bar->actions().first();
+    auto *pens = new QToolButton(bar);
+    pens->setObjectName("teacherPens");
+    pens->setText("Pens");
+    pens->setAccessibleName("Pens");
+    pens->setToolTip("Choose a pen style");
+    pens->setIcon(mMainWindow->actionPen->icon());
+    pens->setIconSize(bar->iconSize());
+    pens->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    pens->setPopupMode(QToolButton::InstantPopup);
+    auto *menu = new QMenu(pens);
+    menu->setStyleSheet("QMenu{background:#fff;color:#142234;padding:5px;border:1px solid #ccd4dc;} QMenu::item{padding:8px 24px 8px 34px;} QMenu::item:selected{background:#dcefff;color:#073962;}");
+    pens->setMenu(menu);
+    auto *group = new QActionGroup(menu);
+    auto add = [=](QString name, const char *mode, QAction *tool, QString shortcut, QString tip) {
+        auto *action = menu->addAction(tool->icon(), name);
+        action->setCheckable(true);
+        group->addAction(action);
+        action->setToolTip(tip);
+        if(!shortcut.isEmpty()) {
+            action->setShortcut(QKeySequence(shortcut));
+            action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+            mControlView->addAction(action);
+        }
+        if(QString(mode)=="smooth") action->setChecked(true);
+        connect(action,&QAction::triggered,this,[=]{
+            tool->trigger();
+            qApp->setProperty("teacherPen",QString(mode));
+            pens->setIcon(tool->icon());
+            pens->setToolTip(name+" — "+tip);
+            UBApplication::showMessage(name);
+        });
+    };
+    qApp->setProperty("teacherPen","smooth");
+    add("Standard pen","normal",mMainWindow->actionPen,"Ctrl+Alt+1","Original OpenBoard pen");
+    add("Smooth pen","smooth",mMainWindow->actionPen,"Ctrl+Alt+2","Steadier handwriting");
+    add("Calligraphic pen","nib",mMainWindow->actionPen,"Ctrl+Alt+3","Angled nib, even without pressure input");
+    add("Brush pen","brush",mMainWindow->actionPen,"Ctrl+Alt+4","Variable width with speed and pressure");
+    add("Highlighter","marker",mMainWindow->actionMarker,"Ctrl+Alt+5","Transparent marker");
+    add("Magic pen","magic",mMainWindow->actionPen,"Ctrl+Alt+6","Ink disappears after four seconds");
+    menu->addSeparator();
+    add("Straight line","line",mMainWindow->actionLine,"","Draw a straight line");
+    add("Laser pointer","pointer",mMainWindow->actionPointer,"","Point without writing");
+    menu->setToolTipsVisible(true);
+    bar->insertWidget(before,pens);
+    QPixmap pm(64,64); pm.fill(Qt::transparent);
+    {
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor("#126bad"),5,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        p.drawLine(6,12,6,52);p.drawLine(58,12,58,52);p.drawLine(14,32,50,32);
+        for(int sign : {-1,1})for(int y : {-10,10})
+            p.drawLine(32+sign*18,32,32+sign*8,32+y);
+    }
+    auto *fit = new QAction(QIcon(pm),"Fit Width",this);
+    fit->setObjectName("teacherFitWidth");
+    fit->setCheckable(true);
+    fit->setToolTip("Fit page width on this and following pages. Click again for the whole page.");
+    fit->setShortcut(QKeySequence("Ctrl+Shift+W"));
+    bar->insertAction(before,fit);
+    bar->insertSeparator(before);
+    auto applyWidth = [this,fit]{
+        if(!fit->isChecked()||!mActiveScene||!mControlView||mControlView->viewport()->width()<100)return;
+        auto *bg=mActiveScene->backgroundObject();
+        QRectF rect=bg?bg->sceneBoundingRect():QRectF();
+        if(rect.width()<1||rect.height()<1){
+            QSizeF s=mActiveScene->nominalSize();
+            rect=QRectF(-s.width()/2,-s.height()/2,s.width(),s.height());
+        }
+        if(rect.width()<1||mSystemScaleFactor<=0)return;
+        const auto area=mControlView->viewport()->rect().marginsRemoved(mControlView->teacherMargins());
+        if(area.width()<100||area.height()<100)return;
+        const double scale=qMin(double(UB_MAX_ZOOM)*mSystemScaleFactor,(area.width()-16.0)/rect.width());
+        const double y=qMin(rect.center().y(),rect.top()+(area.height()-16.0)/(2*scale));
+        mControlView->setTransform(QTransform::fromScale(scale,scale));
+        mControlView->centerOn(0,0);
+        centerOn(QPointF(rect.center().x(),y));
+        mActiveScene->setBackgroundZoomFactor(scale);
+        setProperty("teacherFitting",true);
+        emit zoomChanged(scale/mSystemScaleFactor);
+        setProperty("teacherFitting",false);
+        emit controlViewportChanged();
+        persistViewPositionOnCurrentScene();
+        UBApplication::applicationController->adjustDisplayView();
+    };
+    connect(fit,&QAction::triggered,this,[=](bool on){if(on)applyWidth();else zoomRestore();});
+    connect(this,&UBBoardController::activeSceneChanged,this,[=]{QTimer::singleShot(0,this,applyWidth);});
+    connect(mControlView,&UBBoardView::resized,this,[=]{QTimer::singleShot(0,this,applyWidth);});
+    connect(this,&UBBoardController::zoomChanged,this,[=](qreal){
+        if(!property("teacherFitting").toBool())fit->setChecked(false);
+    });
+
+    auto *openLesson = new QAction(mMainWindow->style()->standardIcon(QStyle::SP_DirOpenIcon),
+                                   tr("Open File"),this);
+    openLesson->setObjectName("teacherOpenFile");
+    openLesson->setToolTip(tr("Open PDF, Word, PowerPoint or Excel and fit the page width"));
+    bar->insertAction(before,openLesson);
+    auto importLesson = [this,fit,applyWidth](const QString &source){
+        if(source.isEmpty()) return;
+        QFileInfo input(source);
+        QString pdf = source;
+        std::unique_ptr<QTemporaryDir> scratch;
+        auto error = [this](const QString &message){
+            QMessageBox::warning(mMainWindow,tr("Open File"),message);
+        };
+        const auto suffix=input.suffix().toLower();
+        QFile original(source);
+        if(!original.open(QIODevice::ReadOnly) || original.size()==0){
+            error(tr("This file is empty or unreadable. Choose a different file."));
+            return;
+        }
+        const auto header=original.read(1024);
+        original.close();
+        if(suffix=="pdf" && !header.contains("%PDF-")){
+            error(tr("This file does not appear to be a PDF."));
+            return;
+        }
+        if((suffix=="docx" || suffix=="pptx" || suffix=="xlsx") && !header.startsWith("PK")){
+            error(tr("This Office file may be damaged or password-protected. Try exporting a PDF."));
+            return;
+        }
+        if(suffix!="pdf"){
+            const QString converter="/Applications/LibreOffice.app/Contents/MacOS/soffice";
+            if(!QFileInfo(converter).isExecutable()){
+                error(tr("Install LibreOffice in Applications to open Office files, or choose a PDF."));
+                return;
+            }
+            scratch.reset(new QTemporaryDir(QDir::tempPath()+"/OpenBoardTeacher-XXXXXX"));
+            if(!scratch->isValid()){
+                error(tr("Cannot create a temporary folder. Check available disk space."));
+                return;
+            }
+            // A private input copy avoids source lock files and changes to the original.
+            const QString local=scratch->filePath("lesson."+input.suffix().toLower());
+            if(!QFile::copy(source,local)){
+                error(tr("Cannot read this file. Check its permissions and download it locally."));
+                return;
+            }
+            QProcess process;
+            auto env=QProcessEnvironment::systemEnvironment();
+            env.insert("TMPDIR",scratch->path()+"/");
+            process.setProcessEnvironment(env);
+            process.setWorkingDirectory(scratch->path());
+            QProgressDialog progress(tr("Preparing %1…").arg(input.fileName()),tr("Cancel"),0,0,mMainWindow);
+            progress.setWindowTitle(tr("Open File"));
+            progress.setWindowModality(Qt::ApplicationModal);
+            progress.setMinimumDuration(0);
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            connect(&timeout,&QTimer::timeout,&loop,&QEventLoop::quit);
+            connect(&progress,&QProgressDialog::canceled,&loop,&QEventLoop::quit);
+            connect(&process,&QProcess::finished,&loop,&QEventLoop::quit);
+            connect(&process,&QProcess::errorOccurred,&loop,&QEventLoop::quit);
+            const auto profile=QUrl::fromLocalFile(scratch->filePath("profile")).toString(QUrl::FullyEncoded);
+            timeout.start(180000);
+            progress.show();
+            process.start(converter,{"-env:UserInstallation="+profile,"--headless","--norestore",
+                                     "--convert-to","pdf","--outdir",scratch->path(),local});
+            if(process.state()!=QProcess::NotRunning)loop.exec();
+            bool cancelled=progress.wasCanceled();
+            progress.hide();
+            if(process.state()!=QProcess::NotRunning){
+                process.kill();
+                process.waitForFinished(5000);
+            }
+            if(cancelled)return;
+            pdf=scratch->filePath(input.completeBaseName()+".pdf");
+            const QString result=scratch->filePath("lesson.pdf");
+            if(!timeout.isActive() || process.exitStatus()!=QProcess::NormalExit ||
+               process.exitCode()!=0 || QFileInfo(result).size()<5 ||
+               (pdf!=result && !QFile::rename(result,pdf))){
+                error(tr("Could not convert this file. Check that it opens without a password, or export it as PDF."));
+                return;
+            }
+        }
+        // OpenBoard copies the PDF into the document's objects directory synchronously.
+        auto previous=selectedDocument();
+        UBApplication::applicationController->importFile(pdf);
+        if(scratch && !scratch->remove())error(tr("Temporary files could not be removed from %1").arg(scratch->path()));
+        if(selectedDocument()!=previous && mActiveScene && mActiveScene->backgroundObject()){
+            fit->setChecked(true);
+            applyWidth();
+            QTimer::singleShot(0,this,applyWidth);
+        }
+    };
+    connect(openLesson,&QAction::triggered,this,[this,importLesson,openLesson]{
+        const QString file=QFileDialog::getOpenFileName(mMainWindow,tr("Open File"),QString(),
+            tr("Lessons (*.pdf *.doc *.docx *.ppt *.pptx *.xls *.xlsx)"));
+        openLesson->setEnabled(false);
+        importLesson(file);
+        openLesson->setEnabled(true);
+    });
 
     connectToolbar();
     initToolbarTexts();
