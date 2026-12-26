@@ -353,31 +353,9 @@ void UBBoardController::setupToolbar()
 {
     UBSettings *settings = UBSettings::settings();
 
-    // Setup color choice widget
-    QList<QAction *> colorActions;
-    colorActions.append(mMainWindow->actionColor0);
-    colorActions.append(mMainWindow->actionColor1);
-    colorActions.append(mMainWindow->actionColor2);
-    colorActions.append(mMainWindow->actionColor3);
-    colorActions.append(mMainWindow->actionColor4);
-
-    UBToolbarButtonGroup *colorChoice =
-            new UBToolbarButtonGroup(mMainWindow->boardToolBar, colorActions);
-    colorChoice->setLabel(tr("Color"));
-
-    mMainWindow->boardToolBar->insertWidget(mMainWindow->actionBackgrounds, colorChoice);
-
-    connect(settings->appToolBarDisplayText, SIGNAL(changed(QVariant)), colorChoice, SLOT(displayText(QVariant)));
-    connect(colorChoice, SIGNAL(activated(int)), this, SLOT(setColorIndex(int)));
-    connect(UBDrawingController::drawingController(), SIGNAL(colorIndexChanged(int)), colorChoice, SLOT(setCurrentIndex(int)));
     connect(UBDrawingController::drawingController(), SIGNAL(colorIndexChanged(int)), UBDrawingController::drawingController(), SIGNAL(colorPaletteChanged()));
-    connect(UBDrawingController::drawingController(), SIGNAL(colorPaletteChanged()), colorChoice, SLOT(colorPaletteChanged()));
     connect(UBDrawingController::drawingController(), SIGNAL(colorPaletteChanged()), this, SLOT(colorPaletteChanged()));
 
-    colorChoice->displayText(QVariant(settings->appToolBarDisplayText->get().toBool()));
-    colorChoice->colorPaletteChanged();
-    colorChoice->setCurrentIndex(settings->penColorIndex());
-    colorActions.at(settings->penColorIndex())->setChecked(true);
 
     // Setup line width choice widget
     QList<QAction *> lineWidthActions;
@@ -562,7 +540,6 @@ void UBBoardController::setupToolbar()
         refreshSwatch();
     });
     connect(UBDrawingController::drawingController(),&UBDrawingController::stylusToolChanged,this,[=](int){refreshSwatch();});
-    connect(colorChoice,&UBToolbarButtonGroup::activated,this,[=](int){refreshSwatch();});
     colorPaletteChanged();
     refreshSwatch();
 
@@ -2349,6 +2326,7 @@ void UBBoardController::lastWindowClosed()
 {
     if (!mCleanupDone)
     {
+        const bool discard = property("teacherDiscard").toBool();
         if (initialDocumentScene() && initialDocumentScene()->document())
         {
             if (initialDocumentScene()->isEmpty() && initialDocumentScene()->property("teacherExtra").toDouble()==0 && initialDocumentScene()->document()->pageCount()==1 && (initialDocumentScene()->document()->documentDate() == initialDocumentScene()->document()->lastUpdate()))
@@ -2357,13 +2335,13 @@ void UBBoardController::lastWindowClosed()
                 UBPersistenceManager::persistenceManager()->deleteDocument(initialDocumentScene()->document());
 
                 //if current scene is not the initial document scene, we still need to persist it to ensure no data can be lost this way
-                if (activeScene() != initialDocumentScene())
+                if (!discard && activeScene() != initialDocumentScene())
                 {
                     persistCurrentScene();
                     UBPersistenceManager::persistenceManager()->persistDocumentMetadata(selectedDocument());
                 }
             }
-            else
+            else if (!discard)
             {
                 // if intial scene or document changed, then rather the initial document scene is the current scene,
                 // or current scene changed and initial document scene has already been persisted.
@@ -2372,7 +2350,7 @@ void UBBoardController::lastWindowClosed()
                 UBPersistenceManager::persistenceManager()->persistDocumentMetadata(selectedDocument());
             }
         }
-        else
+        else if (!discard)
         { //should not happen ?
             persistCurrentScene();
             UBPersistenceManager::persistenceManager()->persistDocumentMetadata(selectedDocument());

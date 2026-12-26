@@ -1,11 +1,12 @@
 #pragma once
 #include <QtWidgets>
+#include <stdio.h>
 #include "adaptors/UBMetadataDcSubsetAdaptor.h"
 #include "domain/UBGraphicsScene.h"
 #include "board/UBDrawingController.h"
 #include "frameworks/UBFileSystemUtils.h"
 
-// Store a pointer to a library page, never a second copy of the lesson.
+// The resume record only stores a pointer to a library page.
 namespace TeacherLesson {
 inline QString path(){return UBSettings::userDataDirectory()+"/TeacherSession.ini";}
 inline bool meaningful(){
@@ -21,6 +22,75 @@ inline void remember(){
     QSettings state(path(),QSettings::IniFormat);
     state.setValue("last/folder",bc->selectedDocument()->documentFolderName());
     state.setValue("last/page",bc->activeSceneIndex());
+}
+// OpenBoard writes pages on navigation. Keep one private, copy-on-write
+// baseline for the active lesson, independent of the autosave timer.
+struct Baseline {
+    std::weak_ptr<UBDocumentProxy> document;
+    QString folder;
+    int page = 0;
+    int pages = 0;
+    bool scratch = false;
+    std::unique_ptr<QTemporaryDir> temp;
+    QString copy() const { return temp->path()+"/lesson"; }
+    bool ready() const {
+        if(!temp || !temp->isValid())return false;
+        if(scratch)return true;
+        if(pages<1 || QFileInfo(copy()+"/metadata.rdf").size()<=0)return false;
+        for(int i=0;i<pages;++i)
+            if(QFileInfo(copy()+UBFileSystemUtils::digitFileFormat("/page%1.svg",i)).size()<=0)return false;
+        return true;
+    }
+};
+inline Baseline &baseline(){
+    static Baseline value;
+    return value;
+}
+inline void checkpoint(bool manual=false){
+    auto *bc=UBApplication::boardController;
+    auto doc=bc->selectedDocument();
+    auto &base=baseline();
+    if(!doc || (!manual && base.document.lock()==doc))return;
+    base=Baseline();
+    base.document=doc;
+    base.folder=doc->persistencePath();
+    base.page=bc->activeSceneIndex();
+    base.pages=doc->pageCount();
+    base.scratch=!manual && bc->initialDocumentScene()==bc->activeScene() && !meaningful();
+#ifdef Q_OS_MAC
+    if(!QFileInfo(base.folder).isDir() || QFileInfo(base.folder).isSymLink())return;
+    base.temp.reset(new QTemporaryDir(QDir::tempPath()+"/TeacherUndo-XXXXXX"));
+    if(!base.temp->isValid() || (!base.scratch &&
+       QProcess::execute("/bin/cp",QStringList{"-cR",base.folder,base.copy()})!=0))
+        base.temp.reset();
+#endif
+}
+inline bool discardChanges(){
+    auto *bc=UBApplication::boardController;
+    auto &base=baseline();
+    auto doc=bc->selectedDocument();
+#ifdef Q_OS_MAC
+    if(doc && base.document.lock()==doc && doc->persistencePath()==base.folder &&
+       base.ready() && !UBPersistenceManager::persistenceManager()->pageWritesPending()){
+        auto original=QFile::encodeName(base.folder);
+        auto backup=QFile::encodeName(base.copy());
+        // Exchange the directories atomically. A failed exchange leaves the live lesson intact.
+        if(::renamex_np(original.constData(),backup.constData(),base.scratch ? RENAME_EXCL : RENAME_SWAP)==0){
+            bc->setProperty("teacherDiscard",true);
+            QSettings state(path(),QSettings::IniFormat);
+            if(!base.scratch){
+                state.setValue("last/folder",doc->documentFolderName());
+                state.setValue("last/page",base.page);
+            }else if(state.value("last/folder").toString()==doc->documentFolderName()){
+                state.remove("last");
+            }
+            return true;
+        }
+    }
+#endif
+    QMessageBox::warning(UBApplication::mainWindow,QObject::tr("Cannot discard changes"),
+        QObject::tr("The saved version could not be restored safely. Your lesson is still open."));
+    return false;
 }
 inline bool save(bool manual){
     auto *bc=UBApplication::boardController;
@@ -47,7 +117,10 @@ inline bool save(bool manual){
         return false;
     }
     remember();
-    if(manual)UBApplication::showMessage(QObject::tr("Saved in Documents"));
+    if(manual){
+        checkpoint(true);
+        UBApplication::showMessage(QObject::tr("Saved in Documents"));
+    }
     return true;
 }
 inline bool confirmQuit(){
@@ -59,13 +132,23 @@ inline bool confirmQuit(){
     QMessageBox box(QMessageBox::Question,QObject::tr("OpenBoard Teacher"),
         QObject::tr("Save your lesson before quitting?"),QMessageBox::Cancel,UBApplication::mainWindow);
     box.setTextFormat(Qt::PlainText);
-    box.setInformativeText(QObject::tr("%1  ·  Page %2\nYour lesson will be saved in Documents. You can reopen this page next time.")
-        .arg(bc->selectedDocument()->name()).arg(bc->currentPage()));
+    auto doc=bc->selectedDocument();
+    box.setInformativeText(QObject::tr("%1  ·  Page %2\n%3")
+        .arg(doc->name()).arg(bc->currentPage()).arg(baseline().scratch ?
+            QObject::tr("Discard removes this new, unsaved lesson, including autosaves.") :
+            QObject::tr("Discard restores all pages to your last manual save or the version you opened.")));
+#ifdef Q_OS_MAC
+    auto discard=box.addButton(QObject::tr("Discard Changes"),QMessageBox::DestructiveRole);
+#endif
     auto yes=box.addButton(QObject::tr("Save && Quit"),QMessageBox::AcceptRole);
     box.setDefaultButton(yes);
     box.setEscapeButton(QMessageBox::Cancel);
     box.setObjectName("teacherConfirmQuit");
     box.exec();
+    if(doc!=bc->selectedDocument())return false;
+#ifdef Q_OS_MAC
+    if(box.clickedButton()==discard)return discardChanges();
+#endif
     return box.clickedButton()==yes && save(true);
 }
 inline void offerResume(){
@@ -96,6 +179,9 @@ inline void offerResume(){
 }
 inline void install(bool startup){
     auto *bc=UBApplication::boardController;
+    checkpoint();
+    QObject::connect(bc,&UBBoardController::activeSceneChanged,bc,[]{checkpoint();});
+    QObject::connect(qApp,&QCoreApplication::aboutToQuit,bc,[]{baseline().temp.reset();});
     auto window=UBApplication::mainWindow;
     auto saveAction=new QAction(window->style()->standardIcon(QStyle::SP_DialogSaveButton),QObject::tr("Save"),window);
     saveAction->setObjectName("teacherSave");

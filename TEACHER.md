@@ -4,11 +4,11 @@ This community build starts from OpenBoard v1.7.7. It uses a separate document l
 
 ## Save and return
 
-**Save** or Command S writes the current lesson in the Teacher Documents library. Snap to Grid uses Command Option G. A lesson with content offers Save & Quit and Cancel. Launch Teacher without opening a file to choose Reopen or Start blank. The recovery prompt uses the last recorded document and page in the library. It does not create a second copy. Opening a document explicitly takes priority. Start blank leaves saved lessons in Documents.
+**Save** or Command S writes the current lesson in the Teacher Documents library. Snap to Grid uses Command Option G. When quitting, choose **Save & Quit**, **Discard Changes** or **Cancel**. Discard restores all pages of the current lesson to your last manual save since opening it, or to the version you opened. It removes a new unsaved startup board. Switching lessons starts a new restore point. Teacher keeps a temporary copy of the active lesson for Discard and clears it on normal exit. Launch Teacher without opening a file to choose Reopen or Start blank. The recovery prompt uses the last recorded document and page in the library. Opening a document explicitly takes priority. Start blank leaves saved lessons in Documents.
 
 While in board mode, Teacher checks every 20 seconds for changes when no mouse button is down and no modal dialog is open. This is a best-effort checkpoint. A crash can lose work since the last successful save. Save manually before shutting down. Export a separate copy for long-term backup.
 
-**Colours** opens 70 swatches plus a custom picker. Choose the pen or highlighter first. The two tools remember independent colours. Reopen Colours and click Favourite to keep the current ink in the top row. Up to ten favourite and ten recent colours are stored locally.
+**Colours** replaces the five toolbar swatches and opens 70 swatches plus a custom picker. Choose the pen or highlighter first. The two tools remember independent colours. Reopen Colours and click Favourite to keep the current ink in the top row. Up to ten favourite and ten recent colours are stored locally.
 
 ## Chemistry reference
 
