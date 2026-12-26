@@ -1130,7 +1130,10 @@ void UBPersistenceManager::persistDocumentScene(std::shared_ptr<UBDocumentProxy>
 
     if(forceImmediateSaving)
     {
-        UBSvgSubsetAdaptor::persistScene(pDocumentProxy, pScene, pSceneIndex);
+        if (!UBSvgSubsetAdaptor::persistScene(pDocumentProxy, pScene, pSceneIndex)) {
+            pScene->setModified(true);
+            return;
+        }
     }
     else
     {

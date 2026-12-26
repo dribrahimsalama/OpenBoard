@@ -31,6 +31,7 @@
 
 #include <QtWidgets>
 #include "ChemistryPanel.h"
+#include "TeacherColours.h"
 #include <QProcess>
 #include <QTemporaryDir>
 
@@ -526,6 +527,44 @@ void UBBoardController::setupToolbar()
         if(side->width()<150)side->resize(182,side->height());
         mControlLayout->setContentsMargins(side->width(),0,0,0);
     });
+
+    auto *colours=new QAction(tr("Colours"),this);
+    colours->setObjectName("teacherColoursAction");
+    colours->setToolTip(tr("70 colours, custom ink and favourites"));
+    bar->insertAction(before,colours);
+    auto refreshSwatch=[this,colours]{
+        const bool marker=UBDrawingController::drawingController()->stylusTool()==UBStylusTool::Marker;
+        QColor selected=marker?mMarkerColorOnLightBackground:mPenColorOnLightBackground;
+        selected.setAlpha(255);
+        QPixmap wheel(64,64);wheel.fill(Qt::transparent);
+        QPainter p(&wheel);p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        for(int i=0;i<12;++i){
+            p.setBrush(QColor::fromHsv(i*30,200,229));
+            p.drawPie(3,3,58,58,480*i,485);
+        }
+        p.setBrush(selected);p.setPen(QPen(Qt::white,4));p.drawEllipse(15,15,34,34);
+        p.end();colours->setIcon(wheel);
+    };
+    auto inks=new QSettings(TeacherColours::file(),QSettings::IniFormat,this);
+    setProperty("teacherPenInk",inks->value("pen"));
+    setProperty("teacherMarkerInk",inks->value("marker"));
+    connect(colours,&QAction::triggered,this,[=]{
+        auto dc=UBDrawingController::drawingController();
+        const bool marker=dc->stylusTool()==UBStylusTool::Marker;
+        auto ink=TeacherColours::pick(mMainWindow,marker?mMarkerColorOnLightBackground:mPenColorOnLightBackground,marker);
+        if(!ink.isValid())return;
+        if(!marker && dc->stylusTool()!=UBStylusTool::Line && dc->stylusTool()!=UBStylusTool::Pen)
+            mMainWindow->actionPen->trigger();
+        setProperty(marker?"teacherMarkerInk":"teacherPenInk",ink.name());
+        colorPaletteChanged();
+        emit penColorChanged();
+        refreshSwatch();
+    });
+    connect(UBDrawingController::drawingController(),&UBDrawingController::stylusToolChanged,this,[=](int){refreshSwatch();});
+    connect(colorChoice,&UBToolbarButtonGroup::activated,this,[=](int){refreshSwatch();});
+    colorPaletteChanged();
+    refreshSwatch();
 
     auto *openLesson = new QAction(mMainWindow->style()->standardIcon(QStyle::SP_DirOpenIcon),
                                    tr("Open File"),this);
@@ -2312,7 +2351,7 @@ void UBBoardController::lastWindowClosed()
     {
         if (initialDocumentScene() && initialDocumentScene()->document())
         {
-            if (initialDocumentScene()->isEmpty() && (initialDocumentScene()->document()->documentDate() == initialDocumentScene()->document()->lastUpdate()))
+            if (initialDocumentScene()->isEmpty() && initialDocumentScene()->property("teacherExtra").toDouble()==0 && initialDocumentScene()->document()->pageCount()==1 && (initialDocumentScene()->document()->documentDate() == initialDocumentScene()->document()->lastUpdate()))
             {
                 // intial scene or document have not been modified at all, so we can delete the document.
                 UBPersistenceManager::persistenceManager()->deleteDocument(initialDocumentScene()->document());
@@ -2347,6 +2386,9 @@ void UBBoardController::lastWindowClosed()
 
 void UBBoardController::setColorIndex(int pColorIndex)
 {
+    bool marker=UBDrawingController::drawingController()->stylusTool()==UBStylusTool::Marker;
+    setProperty(marker?"teacherMarkerInk":"teacherPenInk",QVariant());
+    QSettings(TeacherColours::file(),QSettings::IniFormat).remove(marker?"marker":"pen");
     UBDrawingController::drawingController()->setColorIndex(pColorIndex);
 
     if (UBDrawingController::drawingController()->stylusTool() != UBStylusTool::Marker &&
@@ -2390,6 +2432,13 @@ void UBBoardController::colorPaletteChanged()
     mPenColorOnLightBackground = UBSettings::settings()->penColor(false);
     mMarkerColorOnDarkBackground = UBSettings::settings()->markerColor(true);
     mMarkerColorOnLightBackground = UBSettings::settings()->markerColor(false);
+    const QColor pen(property("teacherPenInk").toString());
+    QColor marker(property("teacherMarkerInk").toString());
+    if(pen.isValid())mPenColorOnDarkBackground=mPenColorOnLightBackground=pen;
+    if(marker.isValid()){
+        marker.setAlpha(95);
+        mMarkerColorOnDarkBackground=mMarkerColorOnLightBackground=marker;
+    }
 }
 
 

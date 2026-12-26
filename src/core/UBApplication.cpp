@@ -57,6 +57,7 @@
 #include "document/UBDocumentProxy.h"
 
 #include "gui/UBMainWindow.h"
+#include "TeacherLesson.h"
 #include "gui/UBResources.h"
 #include "gui/UBThumbnail.h"
 #include "gui/UBStartupHintsPalette.h"
@@ -425,6 +426,7 @@ int UBApplication::exec(const QString& pFileToImport)
 
     onScreenCountChanged(displayManager->numScreens());
     connect(displayManager, SIGNAL(availableScreenCountChanged(int)), this, SLOT(onScreenCountChanged(int)));
+    TeacherLesson::install(pFileToImport.isEmpty() && fileToOpen.isEmpty());
     return QApplication::exec();
 }
 
@@ -514,6 +516,7 @@ void UBApplication::closeEvent(QCloseEvent *event)
 
 void UBApplication::closing()
 {
+    if(isClosing || !TeacherLesson::confirmQuit())return;
     isClosing = true;
 
     if (UBSettings::settings()->emptyTrashForOlderDocuments->get().toBool())
@@ -537,7 +540,7 @@ void UBApplication::closing()
 
     UBSettings::settings()->appToolBarPositionedAtTop->set(mainWindow->toolBarArea(mainWindow->boardToolBar) == Qt::TopToolBarArea);
 
-    quit();
+    QCoreApplication::exit(0);
 }
 
 
@@ -638,6 +641,11 @@ void UBApplication::insertSpaceToToolbarBeforeAction(QToolBar* toolbar, QAction*
 
 bool UBApplication::eventFilter(QObject *obj, QEvent *event)
 {
+    if(obj==this && event->type()==QEvent::Quit && !isClosing && boardController && applicationController){
+        event->ignore();
+        QTimer::singleShot(0,this,&UBApplication::closing);
+        return true;
+    }
     bool result = QObject::eventFilter(obj, event);
 
     if (event->type() == QEvent::FileOpen)

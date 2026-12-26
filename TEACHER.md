@@ -2,6 +2,14 @@
 
 This community build starts from OpenBoard v1.7.7. It uses a separate document library under Application Support and leaves the original Mac PDF workflow alone. It is an experimental local build for Apple Silicon. Automatic updates are disabled. See LICENSE for the upstream license.
 
+## Save and return
+
+**Save** or Command S writes the current lesson in the Teacher Documents library. Snap to Grid uses Command Option G. A lesson with content offers Save & Quit and Cancel. Launch Teacher without opening a file to choose Reopen or Start blank. The recovery prompt uses the last recorded document and page in the library. It does not create a second copy. Opening a document explicitly takes priority. Start blank leaves saved lessons in Documents.
+
+While in board mode, Teacher checks every 20 seconds for changes when no mouse button is down and no modal dialog is open. This is a best-effort checkpoint. A crash can lose work since the last successful save. Save manually before shutting down. Export a separate copy for long-term backup.
+
+**Colours** opens 70 swatches plus a custom picker. Choose the pen or highlighter first. The two tools remember independent colours. Reopen Colours and click Favourite to keep the current ink in the top row. Up to ten favourite and ten recent colours are stored locally.
+
 ## Chemistry reference
 
 Choose the flask **Chemistry** or press Command Shift D. Select UK A level or GCSE and the exam board, then choose the topic. Every specification starts with its periodic table. Use + and − to zoom, drag to pan and Fit to reset. Close or Escape returns to your lesson. Open on board imports that sheet as a separate document for handwriting. Original PDF opens the publisher's website and needs internet access.
