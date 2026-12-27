@@ -57,25 +57,60 @@ inline void checkpoint(bool manual=false){
     base.page=bc->activeSceneIndex();
     base.pages=doc->pageCount();
     base.scratch=!manual && bc->initialDocumentScene()==bc->activeScene() && !meaningful();
-#ifdef Q_OS_MAC
+#if defined(Q_OS_MAC) || defined(Q_OS_WIN)
     if(!QFileInfo(base.folder).isDir() || QFileInfo(base.folder).isSymLink())return;
+#ifdef Q_OS_WIN
+    // Keep both renames on the library volume. Never traverse junctions.
+    base.temp.reset(new QTemporaryDir(UBSettings::userDataDirectory()+"/TeacherUndo-XXXXXX"));
+    if(!base.temp->isValid() || base.scratch)return;
+    QDir root(base.folder);
+    QDirIterator it(base.folder,QDir::AllEntries|QDir::Hidden|QDir::System|QDir::NoDotAndDotDot,
+                    QDirIterator::Subdirectories);
+    if(!QDir().mkpath(base.copy())){base.temp.reset();return;}
+    while(it.hasNext()){
+        QFileInfo item(it.next());
+        auto dest=base.copy()+"/"+root.relativeFilePath(item.filePath());
+        if(item.isSymLink() || item.isJunction() ||
+           !(item.isDir() ? QDir().mkpath(dest) : QFile::copy(item.filePath(),dest))){
+            base.temp.reset();
+            return;
+        }
+    }
+#else
     base.temp.reset(new QTemporaryDir(QDir::tempPath()+"/TeacherUndo-XXXXXX"));
     if(!base.temp->isValid() || (!base.scratch &&
        QProcess::execute("/bin/cp",QStringList{"-cR",base.folder,base.copy()})!=0))
         base.temp.reset();
+#endif
 #endif
 }
 inline bool discardChanges(){
     auto *bc=UBApplication::boardController;
     auto &base=baseline();
     auto doc=bc->selectedDocument();
-#ifdef Q_OS_MAC
+#if defined(Q_OS_MAC) || defined(Q_OS_WIN)
     if(doc && base.document.lock()==doc && doc->persistencePath()==base.folder &&
        base.ready() && !UBPersistenceManager::persistenceManager()->pageWritesPending()){
+#ifdef Q_OS_WIN
+        QDir disk;
+        const auto edited=base.temp->filePath("edited");
+        bool restored=disk.rename(base.folder,edited);
+        if(restored && !base.scratch && !disk.rename(base.copy(),base.folder)){
+            restored=false;
+            if(!disk.rename(edited,base.folder)){
+                base.temp->setAutoRemove(false);
+                QMessageBox::critical(UBApplication::mainWindow,QObject::tr("Recovery required"),
+                    QObject::tr("Both versions are preserved in %1").arg(base.temp->path()));
+                return false;
+            }
+        }
+        if(restored){
+#else
         auto original=QFile::encodeName(base.folder);
         auto backup=QFile::encodeName(base.copy());
         // Exchange the directories atomically. A failed exchange leaves the live lesson intact.
         if(::renamex_np(original.constData(),backup.constData(),base.scratch ? RENAME_EXCL : RENAME_SWAP)==0){
+#endif
             bc->setProperty("teacherDiscard",true);
             QSettings state(path(),QSettings::IniFormat);
             if(!base.scratch){
@@ -137,7 +172,7 @@ inline bool confirmQuit(){
         .arg(doc->name()).arg(bc->currentPage()).arg(baseline().scratch ?
             QObject::tr("Discard removes this new, unsaved lesson, including autosaves.") :
             QObject::tr("Discard restores all pages to your last manual save or the version you opened.")));
-#ifdef Q_OS_MAC
+#if defined(Q_OS_MAC) || defined(Q_OS_WIN)
     auto discard=box.addButton(QObject::tr("Discard Changes"),QMessageBox::DestructiveRole);
 #endif
     auto yes=box.addButton(QObject::tr("Save && Quit"),QMessageBox::AcceptRole);
@@ -146,7 +181,7 @@ inline bool confirmQuit(){
     box.setObjectName("teacherConfirmQuit");
     box.exec();
     if(doc!=bc->selectedDocument())return false;
-#ifdef Q_OS_MAC
+#if defined(Q_OS_MAC) || defined(Q_OS_WIN)
     if(box.clickedButton()==discard)return discardChanges();
 #endif
     return box.clickedButton()==yes && save(true);

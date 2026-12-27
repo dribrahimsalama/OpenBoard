@@ -1,0 +1,174 @@
+[
+  {
+    "code": "7405",
+    "board": "AQA",
+    "edition": "June 2023 insert",
+    "level": "A level",
+    "url": "https://filestore.aqa.org.uk/sample-papers-and-mark-schemes/2023/june/AQA-74051-INS-JUN23.PDF",
+    "topics": [
+      {
+        "title": "Periodic table",
+        "file": "AQA 7405 - Periodic table.pdf",
+        "page": 2
+      },
+      {
+        "title": "IR and NMR",
+        "file": "AQA 7405 - IR and NMR.pdf",
+        "page": 3
+      },
+      {
+        "title": "Biochemistry",
+        "file": "AQA 7405 - Biochemistry.pdf",
+        "page": 4
+      }
+    ]
+  },
+  {
+    "code": "H432",
+    "board": "OCR A",
+    "edition": "Chemistry A",
+    "level": "A level",
+    "url": "https://www.ocr.org.uk/Images/667474-data-booklet.pdf",
+    "topics": [
+      {
+        "title": "Periodic table",
+        "file": "OCR A H432 - Periodic table.pdf",
+        "page": 4
+      },
+      {
+        "title": "Constants and IR",
+        "file": "OCR A H432 - Constants and IR.pdf",
+        "page": 2
+      },
+      {
+        "title": "NMR",
+        "file": "OCR A H432 - NMR.pdf",
+        "page": 3
+      }
+    ]
+  },
+  {
+    "code": "H433",
+    "board": "OCR B",
+    "edition": "Salters",
+    "level": "A level",
+    "url": "https://www.ocr.org.uk/Images/643863-data-booklet.pdf",
+    "topics": [
+      {
+        "title": "Periodic table",
+        "file": "OCR B H433 - Periodic table.pdf",
+        "page": 4
+      },
+      {
+        "title": "General data and genetic code",
+        "file": "OCR B H433 - General data and genetic code.pdf",
+        "page": 1
+      },
+      {
+        "title": "DNA, organic reactions and IR",
+        "file": "OCR B H433 - DNA, organic reactions and IR.pdf",
+        "page": 2
+      },
+      {
+        "title": "NMR",
+        "file": "OCR B H433 - NMR.pdf",
+        "page": 3
+      }
+    ]
+  },
+  {
+    "code": "9CH0",
+    "board": "Edexcel",
+    "edition": "Pearson Edexcel",
+    "level": "A level",
+    "url": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Chemistry/2015/teaching-and-learning-materials/a-level-chemistry-data-booklet-9ch0.pdf",
+    "topics": [
+      {
+        "title": "Periodic table",
+        "file": "Edexcel 9CH0 - Periodic table.pdf",
+        "page": 10
+      },
+      {
+        "title": "Physical constants",
+        "file": "Edexcel 9CH0 - Physical constants.pdf",
+        "page": 5
+      },
+      {
+        "title": "Infrared spectroscopy",
+        "file": "Edexcel 9CH0 - Infrared spectroscopy.pdf",
+        "page": 6
+      },
+      {
+        "title": "NMR",
+        "file": "Edexcel 9CH0 - NMR.pdf",
+        "page": 7
+      },
+      {
+        "title": "Electronegativity",
+        "file": "Edexcel 9CH0 - Electronegativity.pdf",
+        "page": 8
+      },
+      {
+        "title": "Electrode potentials",
+        "file": "Edexcel 9CH0 - Electrode potentials.pdf",
+        "page": 9
+      }
+    ]
+  },
+  {
+    "code": "8462",
+    "board": "AQA",
+    "edition": "Sample insert",
+    "level": "GCSE",
+    "url": "https://filestore.aqa.org.uk/resources/science/AQA-8462-8464-8465-INS-PT.PDF",
+    "topics": [
+      {
+        "title": "Periodic table",
+        "file": "AQA 8462 - Periodic table.pdf",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "code": "J248",
+    "board": "OCR A",
+    "edition": "Gateway Science · June 2026",
+    "level": "GCSE",
+    "url": "https://www.ocr.org.uk/Images/742420-data-sheet-chemistry-a.pdf",
+    "topics": [
+      {
+        "title": "Periodic table",
+        "file": "OCR A J248 - Periodic table.pdf",
+        "page": 2
+      }
+    ]
+  },
+  {
+    "code": "J258",
+    "board": "OCR B",
+    "edition": "Twenty First Century · June 2026",
+    "level": "GCSE",
+    "url": "https://www.ocr.org.uk/Images/742421-data-sheet-chemistry-b.pdf",
+    "topics": [
+      {
+        "title": "Periodic table",
+        "file": "OCR B J258 - Periodic table.pdf",
+        "page": 2
+      }
+    ]
+  },
+  {
+    "code": "1CH0",
+    "board": "Edexcel",
+    "edition": "Specification · Appendix 3",
+    "level": "GCSE",
+    "url": "https://qualifications.pearson.com/content/dam/pdf/GCSE/Science/2016/Specification/gcse-chemistry-spec.pdf",
+    "topics": [
+      {
+        "title": "Periodic table",
+        "file": "Edexcel 1CH0 - Periodic table.pdf",
+        "page": 59
+      }
+    ]
+  }
+]

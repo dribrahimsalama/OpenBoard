@@ -35,6 +35,10 @@ class ChemistryPanel final : public QWidget
         importButton->setEnabled(false);
         auto data=entry().value("topics").toArray().at(topic->currentIndex()).toObject();
         file=folder+data.value("file").toString();
+        if(!QFileInfo::exists(file)){
+            caption->setText(tr("Open the board source to view this sheet online."));
+            return;
+        }
         auto *renderer=PDFRenderer::rendererForUuid(QUuid::createUuid(),file);
         renderer->attach();
         if(!renderer->isValid() || renderer->pageCount()!=1){

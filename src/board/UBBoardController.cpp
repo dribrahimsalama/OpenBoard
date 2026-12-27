@@ -592,9 +592,18 @@ void UBBoardController::setupToolbar()
             return;
         }
         if(suffix!="pdf"){
+#ifdef Q_OS_WIN
+            QString converter;
+            for(const char *key: {"ProgramW6432","ProgramFiles","ProgramFiles(x86)"}){
+                const auto root=qEnvironmentVariable(key);
+                const auto exe=QDir(root).filePath("LibreOffice/program/soffice.com");
+                if(!root.isEmpty() && QFileInfo(exe).isExecutable()){converter=exe; break;}
+            }
+#else
             const QString converter="/Applications/LibreOffice.app/Contents/MacOS/soffice";
+#endif
             if(!QFileInfo(converter).isExecutable()){
-                error(tr("Install LibreOffice in Applications to open Office files, or choose a PDF."));
+                error(tr("Install LibreOffice to open Office files, or choose a PDF."));
                 return;
             }
             scratch.reset(new QTemporaryDir(QDir::tempPath()+"/OpenBoardTeacher-XXXXXX"));
@@ -611,6 +620,10 @@ void UBBoardController::setupToolbar()
             QProcess process;
             auto env=QProcessEnvironment::systemEnvironment();
             env.insert("TMPDIR",scratch->path()+"/");
+#ifdef Q_OS_WIN
+            env.insert("TEMP",QDir::toNativeSeparators(scratch->path()));
+            env.insert("TMP",env.value("TEMP"));
+#endif
             process.setProcessEnvironment(env);
             process.setWorkingDirectory(scratch->path());
             QProgressDialog progress(tr("Preparing %1…").arg(input.fileName()),tr("Cancel"),0,0,mMainWindow);
