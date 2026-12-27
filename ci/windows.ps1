@@ -57,12 +57,5 @@ $file = Get-Item dist/OpenBoard-Teacher-x64-Setup.exe
 $test = "$env:RUNNER_TEMP/TeacherTest"
 $install = Start-Process $file.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=`"$test`"") -Wait -PassThru
 if ($install.ExitCode -ne 0) { throw "Installation failed: $($install.ExitCode)" }
-$env:PATH = "$env:SystemRoot/System32;$env:SystemRoot"
-$app = Start-Process "$test/OpenBoardTeacher.exe" -WorkingDirectory $test -PassThru
-try {
-  if ($app.WaitForExit(12000)) { throw "Startup failed: $($app.ExitCode)" }
-  if (!$app.MainWindowHandle) { throw "No window opened" }
-} finally {
-  if (!$app.HasExited) { $app.Kill($true) }
-}
+python src/ci/smoke.py "$test/OpenBoardTeacher.exe"
 "$((Get-FileHash $file.FullName).Hash)  $($file.Name)" | Set-Content dist/SHA256SUMS.txt

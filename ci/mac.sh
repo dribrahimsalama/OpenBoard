@@ -26,10 +26,11 @@ echo 'QT += webenginewidgets webchannel positioning' >> src/Teacher.pro
 (cd build && qmake ../src/Teacher.pro && make -s -j3)
 sh src/teacher-mac/package.sh
 bash src/ci/dmg.sh
-# Launch without Qt SDK environment overrides on the disposable runner.
-env -u DYLD_FRAMEWORK_PATH -u QT_PLUGIN_PATH -u QML2_IMPORT_PATH \
-  "OpenBoard Teacher.app/Contents/MacOS/OpenBoardTeacher" >startup.log 2>&1 &
-pid=$!
-sleep 15
-kill -0 "$pid" || { tail -60 startup.log; exit 1; }
-kill "$pid"
+# Check the packaged app after copying it from the read-only installer.
+mkdir installed
+hdiutil attach dist/OpenBoard-Teacher-arm64.dmg -nobrowse -readonly -mountpoint "$PWD/teacher-volume"
+test -L teacher-volume/Applications
+ditto "teacher-volume/OpenBoard Teacher.app" "installed/OpenBoard Teacher.app"
+hdiutil detach "$PWD/teacher-volume"
+codesign --verify --strict "installed/OpenBoard Teacher.app"
+python3 src/ci/smoke.py "installed/OpenBoard Teacher.app/Contents/MacOS/OpenBoardTeacher"
