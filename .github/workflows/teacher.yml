@@ -1,0 +1,64 @@
+name: Teacher installers
+on:
+  push:
+    branches: [teacher, master, main]
+    tags: ['teacher-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: macOS-arm64
+            qt: '6.9.3'
+            modules: qtwebengine qtwebchannel qtpositioning qtmultimedia qt5compat
+          - os: windows-2022
+            platform: Windows-x64
+            qt: '6.8.3'
+            modules: qtwebengine qtwebchannel qtpositioning qtmultimedia qt5compat qtactiveqt
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ matrix.qt }}
+          modules: ${{ matrix.modules }}
+          aqtversion: '==3.3.0'
+          cache: true
+      - name: Build and verify DMG
+        if: runner.os == 'macOS'
+        run: bash src/ci/mac.sh
+      - uses: actions/checkout@v4
+        if: runner.os == 'Windows'
+        with:
+          repository: OpenBoard-org/OpenBoard-ThirdParty
+          ref: 85a0ce6cc7660ea5b439d936c8fe8667580cbbb2
+          path: OpenBoard-ThirdParty
+          persist-credentials: false
+          sparse-checkout: |
+            openssl/openssl-3.0.15-win64
+            poppler
+            quazip
+            zlib/1.2.11
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Build and verify Windows setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./src/ci/windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenBoard-Teacher-${{ matrix.platform }}-${{ github.run_number }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
