@@ -26,6 +26,8 @@ THIRD = $$PWD/../OpenBoard-ThirdParty
 include($$THIRD/libs.pri)
 LIBS -= -lquazip
 include($$THIRD/quazip/quazip.pri)
+# The vendor .pri omits these QObject headers. qmake must run moc on both.
+HEADERS += $$THIRD/quazip/quazip/quagzipfile.h $$THIRD/quazip/quazip/quaziodevice.h
 SOURCES += $$files($$THIRD/quazip/quazip/*.cpp) $$files($$THIRD/quazip/quazip/*.c)
 LIBS += -lUser32 -lGdi32 -lAdvApi32 -lOle32
 DESTDIR = ../product
@@ -39,7 +41,7 @@ qmake Teacher.pro
 nmake /NOLOGO /S
 Pop-Location
 $exe = "$product/OpenBoardTeacher.exe"
-windeployqt --release --compiler-runtime --no-translations $exe
+windeployqt --release --no-compiler-runtime $exe
 Copy-Item "$third/poppler/bin/*.dll","$third/openssl/openssl-3.0.15-win64/bin/*.dll","$third/zlib/1.2.11/bin/zlib.dll" $product -Force
 Copy-Item src/resources/etc,src/resources/library,src/resources/fonts,src/resources/startupHints $product -Recurse
 Copy-Item src/LICENSE "$product/Teacher-LICENSE.txt"
