@@ -1,6 +1,6 @@
 # OpenBoard Teacher
 
-See [installer builds](ci/README.md) for macOS and Windows targets. The local development notes below describe the original Mac build.
+Download the latest [Mac and Windows installers](https://github.com/dribrahimsalama/OpenBoard/releases/latest). See [installer builds](ci/README.md) for macOS and Windows targets. The local development notes below describe the original Mac build.
 
 This community build starts from OpenBoard v1.7.7. It uses a separate document library under Application Support and leaves the original Mac PDF workflow alone. It is an experimental local build for Apple Silicon. Automatic updates are disabled. See LICENSE for the upstream license.
 

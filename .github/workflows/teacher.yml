@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-latest
             platform: macOS-arm64
             qt: '6.9.3'
             modules: qtwebengine qtwebchannel qtpositioning qtmultimedia qt5compat
@@ -62,3 +62,66 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+  publish:
+    name: Publish both installers
+    needs: installers
+    if: github.event_name == 'push' && github.ref == 'refs/heads/teacher'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: OpenBoard-Teacher-*-${{ github.run_number }}
+          path: packages
+      - name: Verify the two installers from this run
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release
+          verify() {
+            local dir="packages/OpenBoard-Teacher-$1-$GITHUB_RUN_NUMBER" file="$2"
+            test -s "$dir/$file"
+            local hash
+            hash=$(awk 'NR == 1 {print tolower($1)}' "$dir/SHA256SUMS.txt")
+            [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
+            cp "$dir/$file" release/
+            printf '%s  %s\n' "$hash" "$file" >> release/SHA256SUMS.txt
+          }
+          verify macOS-arm64 OpenBoard-Teacher-arm64.dmg
+          verify Windows-x64 OpenBoard-Teacher-x64-Setup.exe
+          (cd release && sha256sum --strict -c SHA256SUMS.txt)
+      - name: Upload to a draft and publish the complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="build-$GITHUB_RUN_NUMBER"
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > draft; then
+            if grep -qx false draft; then
+              echo "Already published $tag"
+              exit 0
+            fi
+          else
+            cat > notes.md <<EOF
+          **Mac (Apple Silicon)** — Download OpenBoard-Teacher-arm64.dmg and drag the app to Applications.
+          **Windows (x64)** — Run OpenBoard-Teacher-x64-Setup.exe.
+
+          Both installers passed a launch and 12-page PDF import test. Install LibreOffice separately to open Office files. Chemistry references link to the exam boards online.
+
+          Development build. The Mac app is ad-hoc signed and not notarized. Windows setup has no publisher signature.
+          [Build and test results]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID) · Commit $GITHUB_SHA
+          EOF
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "OpenBoard Teacher · Build $GITHUB_RUN_NUMBER" --notes-file notes.md
+          fi
+          gh release upload "$tag" release/* --clobber
+          latest=false
+          if [[ "$(gh api "repos/$GH_REPO/commits/teacher" --jq .sha)" == "$GITHUB_SHA" ]]; then
+            latest=true
+          fi
+          gh release edit "$tag" --draft=false --latest="$latest" --target "$GITHUB_SHA"
+          echo "[Download both installers]($GITHUB_SERVER_URL/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
