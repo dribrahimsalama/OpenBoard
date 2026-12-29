@@ -10,6 +10,8 @@ Push-Location src
 # Build its pinned sources directly against the runner's Qt instead.
 $project = (Get-Content OpenBoard.pro -Raw).Split('BUILD_DIR = build',[StringSplitOptions]::None)[0]
 $project = $project.Replace('debug_and_release','release')
+# VERSIONINFO allows four 16-bit fields. The fifth field is a six-digit build date.
+$project = $project.Replace(',$$VERSION_BUILD','').Replace('$${VERSION}.$${SVN_VERSION}', '$${VERSION}')
 $project += @'
 
 TARGET = OpenBoardTeacher
